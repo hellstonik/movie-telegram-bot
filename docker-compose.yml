@@ -1,0 +1,43 @@
+version: "3.9"
+
+services:
+
+  postgres:
+    image: postgres:16
+    container_name: movie-bot-postgres
+    environment:
+      POSTGRES_DB: movies
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d movies"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  bot:
+    build: .
+    container_name: movie-bot-app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN}
+      BOT_USERNAME: ${BOT_USERNAME}
+      OMDB_API_KEY: ${OMDB_API_KEY}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/movies
+      SPRING_DATASOURCE_USERNAME: user
+      SPRING_DATASOURCE_PASSWORD: password
+      JAVA_TOOL_OPTIONS: >-
+        -Dhttps.proxyHost=host.docker.internal
+        -Dhttps.proxyPort=12334
+        -Dhttp.proxyHost=host.docker.internal
+        -Dhttp.proxyPort=12334
+    restart: on-failure
+
+volumes:
+  postgres_data:
