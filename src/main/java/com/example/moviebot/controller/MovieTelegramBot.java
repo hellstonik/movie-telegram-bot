@@ -21,12 +21,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Component
 public class MovieTelegramBot extends TelegramLongPollingBot {
 
-    public static void main(String[] args) {
-        System.out.println(UUID.randomUUID());
-        System.out.println(UUID.randomUUID());
-        System.out.println(UUID.randomUUID());
-    }
-
     private static final String CMD_START = "/start";
     private static final String CMD_HELP  = "/help";
     private static final String CMD_ADD   = "/add";

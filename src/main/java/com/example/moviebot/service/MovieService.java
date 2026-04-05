@@ -45,7 +45,7 @@ public class MovieService {
         List<Movie> saved = new ArrayList<>();
 
         for (String title : titles) {
-            Optional<MovieDto> dtoOpt = tmdbClient.findMovieByTitle(title);
+            Optional<MovieDto> dtoOpt = tmdbClient.findByTitle(title);
             if (dtoOpt.isEmpty()) {
                 log.debug("TMDB found nothing for title: {}", title);
                 continue;

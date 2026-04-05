@@ -3,6 +3,8 @@ package com.example.moviebot.integration;
 import com.example.moviebot.dto.MovieDto;
 import com.example.moviebot.dto.TmdbMovieResult;
 import com.example.moviebot.dto.TmdbSearchResponse;
+import com.example.moviebot.dto.TmdbTvResult;
+import com.example.moviebot.dto.TmdbTvSearchResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -40,7 +42,15 @@ public class TmdbClient {
             Map.entry(10770, "TV Movie"),
             Map.entry(53,    "Thriller"),
             Map.entry(10752, "War"),
-            Map.entry(37,    "Western")
+            Map.entry(37,    "Western"),
+            Map.entry(10759, "Action & Adventure"),
+            Map.entry(10762, "Kids"),
+            Map.entry(10763, "News"),
+            Map.entry(10764, "Reality"),
+            Map.entry(10765, "Sci-Fi & Fantasy"),
+            Map.entry(10766, "Soap"),
+            Map.entry(10767, "Talk"),
+            Map.entry(10768, "War & Politics")
     );
 
     private final WebClient webClient;
@@ -53,8 +63,17 @@ public class TmdbClient {
         this.apiKey = apiKey;
     }
 
-    public Optional<MovieDto> findMovieByTitle(String title) {
-        log.debug("Fetching movie from TMDB: {}", title);
+    public Optional<MovieDto> findByTitle(String title) {
+        Optional<MovieDto> movie = searchMovie(title);
+        if (movie.isPresent()) {
+            return movie;
+        }
+        log.debug("No movie found for '{}', trying TV search", title);
+        return searchTv(title);
+    }
+
+    private Optional<MovieDto> searchMovie(String title) {
+        log.debug("Searching TMDB movies for: {}", title);
         try {
             TmdbSearchResponse response = webClient.get()
                     .uri(uriBuilder -> uriBuilder
@@ -67,24 +86,23 @@ public class TmdbClient {
                     .onStatus(
                             status -> status.is4xxClientError() || status.is5xxServerError(),
                             resp -> {
-                                log.warn("TMDB API error for title '{}': {}", title, resp.statusCode());
+                                log.warn("TMDB movie search error for '{}': {}", title, resp.statusCode());
                                 return Mono.empty();
                             })
                     .bodyToMono(TmdbSearchResponse.class)
                     .timeout(TIMEOUT)
                     .onErrorResume(ex -> {
-                        log.error("Error fetching movie '{}' from TMDB: {}", title, ex.getMessage());
+                        log.error("Error searching movie '{}': {}", title, ex.getMessage());
                         return Mono.empty();
                     })
                     .block();
 
             if (response == null || response.getResults() == null || response.getResults().isEmpty()) {
-                log.debug("No TMDB result for title: {}", title);
                 return Optional.empty();
             }
 
             TmdbMovieResult result = response.getResults().get(0);
-            log.debug("Found result for title: {}, result {}", title, result.getTitle());
+            log.debug("Movie found: '{}' for query '{}'", result.getTitle(), title);
 
             MovieDto dto = new MovieDto();
             dto.setTitle(result.getTitle());
@@ -95,14 +113,60 @@ public class TmdbClient {
 
             return Optional.of(dto);
         } catch (Exception ex) {
-            log.error("Unexpected error fetching movie '{}': {}", title, ex.getMessage());
+            log.error("Unexpected error searching movie '{}': {}", title, ex.getMessage());
             return Optional.empty();
         }
     }
 
-    private String extractYear(String releaseDate) {
-        if (releaseDate != null && releaseDate.length() >= 4) {
-            return releaseDate.substring(0, 4);
+    private Optional<MovieDto> searchTv(String title) {
+        log.debug("Searching TMDB TV shows for: {}", title);
+        try {
+            TmdbTvSearchResponse response = webClient.get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/3/search/tv")
+                            .queryParam("query", title)
+                            .queryParam("api_key", apiKey)
+                            .queryParam("language", "en-US")
+                            .build())
+                    .retrieve()
+                    .onStatus(
+                            status -> status.is4xxClientError() || status.is5xxServerError(),
+                            resp -> {
+                                log.warn("TMDB TV search error for '{}': {}", title, resp.statusCode());
+                                return Mono.empty();
+                            })
+                    .bodyToMono(TmdbTvSearchResponse.class)
+                    .timeout(TIMEOUT)
+                    .onErrorResume(ex -> {
+                        log.error("Error searching TV '{}': {}", title, ex.getMessage());
+                        return Mono.empty();
+                    })
+                    .block();
+
+            if (response == null || response.getResults() == null || response.getResults().isEmpty()) {
+                return Optional.empty();
+            }
+
+            TmdbTvResult result = response.getResults().get(0);
+            log.debug("TV show found: '{}' for query '{}'", result.getName(), title);
+
+            MovieDto dto = new MovieDto();
+            dto.setTitle(result.getName());
+            dto.setYear(extractYear(result.getFirstAirDate()));
+            dto.setPlot(result.getOverview());
+            dto.setType("tv");
+            dto.setGenre(resolveGenres(result.getGenreIds()));
+
+            return Optional.of(dto);
+        } catch (Exception ex) {
+            log.error("Unexpected error searching TV '{}': {}", title, ex.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private String extractYear(String date) {
+        if (date != null && date.length() >= 4) {
+            return date.substring(0, 4);
         }
         return null;
     }
