@@ -19,9 +19,13 @@ telegram:
     username: ${BOT_USERNAME}
     token: ${BOT_TOKEN}
 
-omdb:
-  api-key: ${OMDB_API_KEY}
-  base-url: https://www.omdbapi.com/
+tmdb:
+  api-key: ${TMDB_API_KEY}
+  base-url: https://api.themoviedb.org
+
+ollama:
+  base-url: ${OLLAMA_BASE_URL:http://ollama:11434}
+  model: ${OLLAMA_MODEL:llama3.2:1b}
 
 logging:
   level:

@@ -2,7 +2,8 @@ package com.example.moviebot.service;
 
 import com.example.moviebot.dto.MovieDto;
 import com.example.moviebot.entity.Movie;
-import com.example.moviebot.integration.OmdbClient;
+import com.example.moviebot.integration.OllamaClient;
+import com.example.moviebot.integration.TmdbClient;
 import com.example.moviebot.parser.ArticleParser;
 import com.example.moviebot.repository.MovieRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -19,25 +20,34 @@ import java.util.Optional;
 public class MovieService {
 
     private final MovieRepository movieRepository;
-    private final OmdbClient omdbClient;
+    private final TmdbClient tmdbClient;
+    private final OllamaClient ollamaClient;
     private final ArticleParser articleParser;
 
     public MovieService(MovieRepository movieRepository,
-                        OmdbClient omdbClient,
+                        TmdbClient tmdbClient,
+                        OllamaClient ollamaClient,
                         ArticleParser articleParser) {
         this.movieRepository = movieRepository;
-        this.omdbClient = omdbClient;
+        this.tmdbClient = tmdbClient;
+        this.ollamaClient = ollamaClient;
         this.articleParser = articleParser;
     }
 
     @Transactional
     public List<Movie> addMoviesFromUrl(String url) {
-        List<String> titles = articleParser.extractMovieTitles(url);
+        String articleText = articleParser.extractText(url);
+        log.info("Article text before sending to Ollama:\n{}", articleText);
+
+        List<String> titles = ollamaClient.extractMovieTitles(articleText);
+        log.info("Ollama found {} titles from URL: {}", titles.size(), url);
+
         List<Movie> saved = new ArrayList<>();
 
         for (String title : titles) {
-            Optional<MovieDto> dtoOpt = omdbClient.findMovieByTitle(title);
+            Optional<MovieDto> dtoOpt = tmdbClient.findMovieByTitle(title);
             if (dtoOpt.isEmpty()) {
+                log.debug("TMDB found nothing for title: {}", title);
                 continue;
             }
 
@@ -64,7 +74,7 @@ public class MovieService {
             log.info("Movie saved: {} ({})", movie.getTitle(), movie.getReleaseYear());
         }
 
-        log.info("Movies saved: {} from URL {}", saved.size(), url);
+        log.info("Total saved: {} movie(s) from URL: {}", saved.size(), url);
         return saved;
     }
 
@@ -78,7 +88,6 @@ public class MovieService {
             return null;
         }
         try {
-            // OMDb sometimes returns ranges like "2010-2015"
             return Integer.parseInt(year.strip().substring(0, 4));
         } catch (NumberFormatException ex) {
             log.warn("Cannot parse year: {}", year);
